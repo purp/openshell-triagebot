@@ -166,10 +166,11 @@ def test_card_take_control_accept_and_state_change(tmp_path):
         ("remove_label", "tok-maint", "openshell", 42, "ready-for:human"),
     ]
     assert ("add_reaction", CH, request, "thumbsup") in flow.slack.calls
-    assert flow.bot_reactions() == {"eyes"}
-    assert flow.bar() == BAR_HEX["red"]  # GitHub hasn't reported the change yet
+    # GitHub confirmed the change, so the card shows it at once.
+    assert flow.bot_reactions() == {"white_check_mark"}
+    assert flow.bar() == BAR_HEX["green"]
     assert flow.controller() == "bot"
-    assert flow.minimized() is False
+    assert flow.minimized() is True
     assert flow.thread_replies() == [
         f"Handing control to <@{PERSON}>",
         f"Accepted by <@{MAINTAINER}> (@maint)",

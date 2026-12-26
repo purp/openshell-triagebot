@@ -12,6 +12,7 @@ from triagebot.status import (
     TERMINAL,
     IssuePhase,
     issue_bar,
+    issue_phase_after_state_change,
     issue_status_line,
     run_bar,
 )
@@ -219,6 +220,22 @@ class Presenter:
             self._react(item, add=self._emoji(phase), remove=self._emoji(old))
         if phase in TERMINAL and item.owned and not item.minimized:
             item.minimized = True
+            self.refresh(item)
+        self._store.put_item(item)
+
+    def issue_state(
+        self, item: Item, state: str, labels: list[str], actor: str | None
+    ) -> None:
+        """Show an issue's confirmed GitHub state on its card."""
+        item.data["labels"] = labels
+        item.data["state"] = state
+        item.data["actor"] = actor
+        phase = issue_phase_after_state_change(
+            cast(IssuePhase, item.phase), state, labels
+        )
+        was_minimized = item.minimized
+        self.set_phase(item, phase)
+        if item.minimized == was_minimized:
             self.refresh(item)
         self._store.put_item(item)
 

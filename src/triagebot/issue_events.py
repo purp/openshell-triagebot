@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Turns `issue.*` queue events into Slack actions."""
 
-from typing import cast
-
 from triagebot.config import Config, configured_repo
 from triagebot.events import Envelope
 from triagebot.presenter import BOT, Presenter
 from triagebot.render import markdown_reply
-from triagebot.status import IssuePhase, issue_phase_after_state_change
 from triagebot.store import Item, Store, issue_key
 
 _TITLES = {
@@ -131,17 +128,7 @@ class IssueEvents:
             self._audit("ignored_unknown_item", env)
             return
 
-        state = p.state or "open"
-        labels = list(p.labels)
-        item.data["labels"] = labels
-        item.data["state"] = state
-        item.data["actor"] = p.actor or None
-        phase = issue_phase_after_state_change(
-            cast(IssuePhase, item.phase), state, labels
+        self._presenter.issue_state(
+            item, p.state or "open", list(p.labels), p.actor or None
         )
-        was_minimized = item.minimized
-        self._presenter.set_phase(item, phase)
-        if item.minimized == was_minimized:
-            self._presenter.refresh(item)
-        self._store.put_item(item)
         self._audit("updated_card", env)

@@ -265,7 +265,12 @@ class Requests:
             self._remove_label(token, ref, label)
         self._audit_labels(req, ref)
         self._reply(req, f"Accepted by <@{req.user}> (@{login})")
-        self._resume(_key(ref))
+        self._decided(
+            ref,
+            login,
+            add=[LABEL_ACCEPTED],
+            remove=[LABEL_TRIAGE_NEEDED, LABEL_VALIDATED, LABEL_READY_FOR_HUMAN],
+        )
 
     # --- validate -------------------------------------------------------
 
@@ -278,7 +283,27 @@ class Requests:
         self._remove_label(token, ref, LABEL_TRIAGE_NEEDED)
         self._audit_labels(req, ref)
         self._reply(req, f"Validated by <@{req.user}> (@{login})")
-        self._resume(_key(ref))
+        self._decided(
+            ref,
+            login,
+            add=[LABEL_VALIDATED, LABEL_READY_FOR_HUMAN],
+            remove=[LABEL_TRIAGE_NEEDED],
+        )
+
+    def _decided(
+        self, ref: IssueRef, login: str, *, add: list[str], remove: list[str]
+    ) -> None:
+        """Show on the card the label changes GitHub has just confirmed."""
+        key = _key(ref)
+        self._resume(key)
+        item = self._store.get_item(key)
+        if item is None:
+            return
+        labels = [x for x in item.data.get("labels") or [] if x not in remove]
+        labels += [x for x in add if x not in labels]
+        self._presenter.issue_state(
+            item, item.data.get("state") or "open", labels, login
+        )
 
     # --- triage ---------------------------------------------------------
 

@@ -918,6 +918,44 @@ def test_triage_of_a_validated_card_asks_for_confirmation(rig):
     )
 
 
+# --- the card after a decision ------------------------------------------
+
+
+def test_accept_updates_the_card_at_once(rig):
+    card = rig.card()
+
+    rig.mention("accepted", thread_ts=card.ts)
+
+    item = rig.store.get_item(card.key)
+    assert item.data["labels"] == ["state:accepted"]
+    assert item.data["actor"] == "maint"
+    assert (item.phase, item.minimized) == ("done", True)
+
+
+def test_validate_updates_the_card_at_once(rig):
+    card = rig.card()
+
+    rig.mention("validated", thread_ts=card.ts)
+
+    item = rig.store.get_item(card.key)
+    assert item.data["labels"] == ["state:validated", "ready-for:human"]
+    assert item.data["actor"] == "maint"
+    assert (item.phase, item.minimized) == ("done", True)
+
+
+@pytest.mark.parametrize("command", ["accepted", "validated"])
+def test_a_failed_label_change_leaves_the_card_alone(rig, command):
+    card = rig.card()
+    before = rig.store.get_item(card.key)
+    rig.gh.fail["add_labels"] = GitHubError(500)
+
+    rig.mention(command, thread_ts=card.ts)
+
+    after = rig.store.get_item(card.key)
+    assert after.data["labels"] == before.data["labels"]
+    assert (after.phase, after.minimized) == (before.phase, before.minimized)
+
+
 # --- triage and threads -------------------------------------------------
 
 
