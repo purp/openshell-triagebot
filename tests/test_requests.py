@@ -721,7 +721,8 @@ def test_link_success_saves_and_replies(rig, caplog):
 
     ts = rig.mention("link")
 
-    assert rig.reactions_on(ts) == ["thumbsup"]
+    assert rig.calls("add_reaction")[0][3] == "thumbsup"  # while the code is out
+    assert rig.reactions_on(ts) == ["white_check_mark"]
     assert [e[3] for e in rig.ephemerals()] == [
         "Enter code `ABCD-1234` at https://github.com/login/device",
         f"Linked <@{USER}> to <https://github.com/maint|@maint>.",
@@ -952,7 +953,7 @@ def test_unlink_forgets_the_link_privately(rig, caplog):
     ts = rig.mention("unlink")
 
     assert USER not in rig.tokens.tokens
-    assert rig.reactions_on(ts) == ["thumbsup"]
+    assert rig.reactions_on(ts) == ["white_check_mark"]
     assert rig.replies_in(ts) == []
     assert rig.ephemerals() == [
         (
@@ -978,6 +979,7 @@ def test_unlink_without_a_link_says_so(rig, caplog):
     assert rig.ephemerals() == [
         ("ephemeral", CH, USER, "No GitHub account is linked.", ts)
     ]
+    assert rig.reactions_on(ts) == ["white_check_mark"]
     assert _actions(caplog) == ["request_unlink"]
 
 

@@ -381,12 +381,12 @@ class Requests:
                 self._done_linking(req.user)
 
     def _unlink(self, req: _Request) -> None:
-        self._react(req, THUMBS_UP)
         if self._tokens.forget(req.user):
             self._audit("unlinked", req)
             self._ephemeral(req, UNLINKED)
         else:
             self._ephemeral(req, NOTHING_TO_UNLINK)
+        self._check(req)
 
     def _poll(self, req: _Request, code: DeviceCode) -> None:
         try:
@@ -436,6 +436,7 @@ class Requests:
         self._ephemeral(
             req, f"Linked <@{req.user}> to <https://github.com/{login}|@{login}>."
         )
+        self._check(req)
 
     def _can_triage(self, token: str, repo: str) -> bool:
         try:
@@ -474,6 +475,11 @@ class Requests:
 
     def _react(self, req: _Request, name: str) -> None:
         self._slack.add_reaction(req.channel, req.ts, name)
+
+    def _check(self, req: _Request) -> None:
+        """Mark a request that has nothing left to happen."""
+        self._react(req, self._cfg.reactions["done"][0])
+        self._slack.remove_reaction(req.channel, req.ts, THUMBS_UP)
 
     def _thumbs_down(self, req: _Request) -> None:
         # One verdict per request: the thumbs-up from starting on it goes.
