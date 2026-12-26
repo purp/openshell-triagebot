@@ -33,7 +33,8 @@ DEVICE_SECRET = "device-secret-value"
 NEW_TOKEN = "new-access-token"
 HELP = (
     "Commands: `@TriageBot triage <issue>` (a number, `repo#number` or an issue "
-    "URL), `@TriageBot accepted` in a card's thread, `@TriageBot link` to connect "
+    "URL), `@TriageBot accepted` or `@TriageBot validated` in a card's thread, "
+    "`@TriageBot link` to connect "
     "your GitHub account, `@TriageBot unlink` to disconnect it, `@TriageBot help`."
 )
 
@@ -283,6 +284,8 @@ def test_accept_flips_labels_with_user_token_and_thumbs_up(rig, caplog):
     assert rig.gh.label_calls() == [
         ("add_labels", "tok-maint", "openshell", 42, ["state:accepted"]),
         ("remove_label", "tok-maint", "openshell", 42, TRIAGE_NEEDED),
+        ("remove_label", "tok-maint", "openshell", 42, "state:validated"),
+        ("remove_label", "tok-maint", "openshell", 42, "ready-for:human"),
     ]
     assert rig.reactions_on(ts) == ["thumbsup"]
     assert rig.replies_in(card.ts) == [f"Accepted by <@{USER}> (@maint)"]
@@ -319,7 +322,7 @@ def test_accept_already_accepted_still_flips_and_replies(rig):
 
     rig.mention("accept", thread_ts=card.ts)
 
-    assert len(rig.gh.label_calls()) == 2
+    assert len(rig.gh.label_calls()) == 4
     assert rig.replies_in(card.ts) == [f"Accepted by <@{USER}> (@maint)"]
 
 
@@ -854,6 +857,64 @@ def test_second_link_while_polling_is_refused(rig):
     rig.spawned[0]()
     rig.mention("link")
     assert len(rig.spawned) == 2
+
+
+# --- validate -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("word", ["validated", "validate"])
+def test_validate_labels_the_issue_as_the_maintainer(rig, caplog, word):
+    caplog.set_level(logging.INFO, logger="triagebot.audit")
+    card = rig.card()
+
+    ts = rig.mention(word, thread_ts=card.ts)
+
+    # Add first, so a failure in between never leaves no state label.
+    assert rig.gh.label_calls() == [
+        (
+            "add_labels",
+            "tok-maint",
+            "openshell",
+            42,
+            ["state:validated", "ready-for:human"],
+        ),
+        ("remove_label", "tok-maint", "openshell", 42, TRIAGE_NEEDED),
+    ]
+    assert rig.reactions_on(ts) == ["thumbsup"]
+    assert rig.replies_in(card.ts) == [f"Validated by <@{USER}> (@maint)"]
+    assert _actions(caplog) == ["request_validate", "labels_changed"]
+
+
+def test_validate_outside_a_card_thread_is_refused(rig):
+    ts = rig.mention("validated")
+
+    assert rig.reactions_on(ts) == ["thumbsdown"]
+    assert rig.replies_in(ts) == ["Reply `@TriageBot validated` in the issue's thread."]
+    assert rig.gh.calls == []
+
+
+def test_validate_refuses_unlinked(rig):
+    card = rig.card()
+    rig.tokens.tokens.clear()
+
+    rig.mention("validated", thread_ts=card.ts)
+
+    assert rig.gh.label_calls() == []
+    assert rig.replies_in(card.ts) == ["Please `@TriageBot link` first."]
+
+
+def test_triage_of_a_validated_card_asks_for_confirmation(rig):
+    card = rig.card()
+    item = rig.store.get_item(card.key)
+    item.data["labels"] = ["state:validated", "ready-for:human"]
+    rig.store.put_item(item)
+
+    rig.mention("triage 42")
+
+    assert rig.gh.label_calls() == []
+    assert rig.replies_in(card.ts)[-1] == (
+        "Already decided. Reply `@TriageBot triage` here to re-triage."
+    )
 
 
 # --- triage and threads -------------------------------------------------

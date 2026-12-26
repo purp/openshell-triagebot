@@ -206,6 +206,25 @@ def test_accepted_state_sets_green_check_and_minimizes(rig):
     assert "accepted by @maintainer" in rig.card()["text"]
 
 
+def test_validated_state_sets_amber_check_and_minimizes(rig):
+    rig.events.handle(requested())
+    rig.events.handle(state_changed("e2", ["state:validated", "ready-for:human"]))
+
+    item = rig.item()
+    assert item.phase == "done"
+    assert item.minimized
+    assert rig.color() == BAR_HEX["amber"]
+    assert rig.bot_reactions() == {"white_check_mark"}
+    assert "validated by @maintainer; decision pending" in rig.card()["text"]
+
+
+def test_accepted_and_closed_stays_green(rig):
+    rig.events.handle(requested())
+    rig.events.handle(state_changed("e2", ["state:accepted"], state="closed"))
+
+    assert rig.color() == BAR_HEX["green"]
+
+
 def test_closed_state_sets_grey_check(rig):
     rig.events.handle(requested())
     rig.events.handle(state_changed("e2", ["state:triage-needed"], state="closed"))

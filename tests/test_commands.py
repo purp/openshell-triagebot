@@ -80,6 +80,15 @@ OPENSHELL_1234 = IssueRef("openshell", 1234)
                 "accept", error="Reply `@TriageBot accepted` in the issue's thread."
             ),
         ),
+        ("validated", CARD, Command("validate", IssueRef("openshell", 42))),
+        ("Validate", CARD, Command("validate", IssueRef("openshell", 42))),
+        (
+            "validated",
+            None,
+            Command(
+                "validate", error="Reply `@TriageBot validated` in the issue's thread."
+            ),
+        ),
         ("triage", CARD, Command("triage", IssueRef("openshell", 42))),
         (
             "triage 7",

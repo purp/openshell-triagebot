@@ -162,6 +162,8 @@ def test_card_take_control_accept_and_state_change(tmp_path):
     assert flow.gh.label_calls() == [
         ("add_labels", "tok-maint", "openshell", 42, ["state:accepted"]),
         ("remove_label", "tok-maint", "openshell", 42, "state:triage-needed"),
+        ("remove_label", "tok-maint", "openshell", 42, "state:validated"),
+        ("remove_label", "tok-maint", "openshell", 42, "ready-for:human"),
     ]
     assert ("add_reaction", CH, request, "thumbsup") in flow.slack.calls
     assert flow.bot_reactions() == {"eyes"}

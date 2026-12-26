@@ -22,7 +22,13 @@ from triagebot.github import (
 )
 from triagebot.presenter import Presenter, RetryLater
 from triagebot.slack_port import MessageGone, SlackError, SlackPort
-from triagebot.status import LABEL_ACCEPTED, LABEL_TRIAGE_NEEDED, issue_bar
+from triagebot.status import (
+    LABEL_ACCEPTED,
+    LABEL_READY_FOR_HUMAN,
+    LABEL_TRIAGE_NEEDED,
+    LABEL_VALIDATED,
+    issue_bar,
+)
 from triagebot.store import Item, PendingTriage, Store, issue_key
 from triagebot.tokens import TokenKeyMismatch, Tokens
 
@@ -35,7 +41,8 @@ THUMBS_DOWN = "thumbsdown"
 
 HELP = (
     "Commands: `@TriageBot triage <issue>` (a number, `repo#number` or an issue "
-    "URL), `@TriageBot accepted` in a card's thread, `@TriageBot link` to connect "
+    "URL), `@TriageBot accepted` or `@TriageBot validated` in a card's thread, "
+    "`@TriageBot link` to connect "
     "your GitHub account, `@TriageBot unlink` to disconnect it, `@TriageBot help`."
 )
 UNKNOWN = "I don't know that command. Try `@TriageBot help`."
@@ -200,6 +207,8 @@ class Requests:
         try:
             if cmd.kind == "accept":
                 self._accept(req, cmd.ref)
+            elif cmd.kind == "validate":
+                self._validate(req, cmd.ref)
             else:
                 self._triage(req, cmd.ref)
         except _Refused as r:
@@ -251,10 +260,24 @@ class Requests:
         token, login = self._authorize(req, ref.repo)
         self._react(req, THUMBS_UP)
         # Add first, so a failure in between never leaves neither label.
-        self._add_label(token, ref, LABEL_ACCEPTED)
-        self._remove_label(token, ref, LABEL_TRIAGE_NEEDED)
+        self._add_labels(token, ref, [LABEL_ACCEPTED])
+        for label in (LABEL_TRIAGE_NEEDED, LABEL_VALIDATED, LABEL_READY_FOR_HUMAN):
+            self._remove_label(token, ref, label)
         self._audit_labels(req, ref)
         self._reply(req, f"Accepted by <@{req.user}> (@{login})")
+        self._resume(_key(ref))
+
+    # --- validate -------------------------------------------------------
+
+    def _validate(self, req: _Request, ref: IssueRef) -> None:
+        """Record that the issue is sound and its acceptance is still open."""
+        token, login = self._authorize(req, ref.repo)
+        self._react(req, THUMBS_UP)
+        # Add first, so a failure in between never leaves no state label.
+        self._add_labels(token, ref, [LABEL_VALIDATED, LABEL_READY_FOR_HUMAN])
+        self._remove_label(token, ref, LABEL_TRIAGE_NEEDED)
+        self._audit_labels(req, ref)
+        self._reply(req, f"Validated by <@{req.user}> (@{login})")
         self._resume(_key(ref))
 
     # --- triage ---------------------------------------------------------
@@ -291,7 +314,7 @@ class Requests:
 
     def _flip(self, token: str, ref: IssueRef, req: _Request) -> None:
         self._remove_label(token, ref, LABEL_TRIAGE_NEEDED)
-        self._add_label(token, ref, LABEL_TRIAGE_NEEDED)
+        self._add_labels(token, ref, [LABEL_TRIAGE_NEEDED])
         self._audit_labels(req, ref)
         self._store.add_pending(
             PendingTriage(
@@ -302,9 +325,9 @@ class Requests:
             )
         )
 
-    def _add_label(self, token: str, ref: IssueRef, label: str) -> None:
+    def _add_labels(self, token: str, ref: IssueRef, labels: list[str]) -> None:
         with self._label_change(ref):
-            self._gh.add_labels(token, ref.repo, ref.number, [label])
+            self._gh.add_labels(token, ref.repo, ref.number, labels)
 
     def _remove_label(self, token: str, ref: IssueRef, label: str) -> None:
         with self._label_change(ref):

@@ -16,6 +16,8 @@ TERMINAL: frozenset[str] = frozenset({"done", "failed", "first_pass"})
 
 LABEL_ACCEPTED = "state:accepted"
 LABEL_TRIAGE_NEEDED = "state:triage-needed"
+LABEL_VALIDATED = "state:validated"
+LABEL_READY_FOR_HUMAN = "ready-for:human"
 
 _ISSUE_PHASE_LINES: Mapping[str, str] = {
     "working": "triage running",
@@ -26,29 +28,36 @@ _ISSUE_PHASE_LINES: Mapping[str, str] = {
 
 
 def issue_bar(state: str, labels: Sequence[str]) -> Bar:
-    if state == "closed":
-        return "grey"
+    # Accepted outranks closed: it is the weightier decision, and closing is
+    # trivially reversed.
     if LABEL_ACCEPTED in labels:
         return "green"
+    if state == "closed":
+        return "grey"
+    if LABEL_VALIDATED in labels:
+        return "amber"
     return "red"
 
 
 def issue_status_line(
     phase: IssuePhase, state: str, labels: Sequence[str], actor: str | None
 ) -> str:
-    if state == "closed":
-        return "closed"
-    if LABEL_ACCEPTED in labels:
+    bar = issue_bar(state, labels)
+    if bar == "green":
         return f"accepted by @{actor}" if actor else "accepted"
+    if bar == "grey":
+        return "closed"
+    if bar == "amber":
+        by = f" by @{actor}" if actor else ""
+        return f"validated{by}; decision pending"
     return _ISSUE_PHASE_LINES[phase]
 
 
 def issue_phase_after_state_change(
     phase: IssuePhase, state: str, labels: Sequence[str]
 ) -> IssuePhase:
-    if state == "closed" or LABEL_ACCEPTED in labels:
-        return "done"
-    return phase
+    # Accepted, closed and validated all end the item in Slack.
+    return "done" if issue_bar(state, labels) != "red" else phase
 
 
 def reaction_status(name: str, reactions: Mapping[str, tuple[str, ...]]) -> str | None:

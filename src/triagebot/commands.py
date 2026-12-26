@@ -20,12 +20,15 @@ ERR_WHICH_ISSUE = "Say which issue: `@TriageBot triage 1234`"
 ERR_TRIAGE_BARE = "In this thread, send `@TriageBot triage` with no issue."
 ERR_TRIAGE_CHANNEL = "Send `@TriageBot triage <issue>` in the channel, not in a thread."
 ERR_ACCEPT_THREAD = "Reply `@TriageBot accepted` in the issue's thread."
+ERR_VALIDATE_THREAD = "Reply `@TriageBot validated` in the issue's thread."
 ERR_PR = "PRs aren't supported"
 ERR_NUMBER = "Issue numbers are positive whole numbers."
 
 _KINDS = {
     "accept": "accept",
     "accepted": "accept",
+    "validate": "validate",
+    "validated": "validate",
     "triage": "triage",
     "link": "link",
     "unlink": "unlink",
@@ -41,7 +44,7 @@ class IssueRef:
 
 @dataclass(frozen=True)
 class Command:
-    kind: Literal["accept", "triage", "link", "unlink", "help", "unknown"]
+    kind: Literal["accept", "validate", "triage", "link", "unlink", "help", "unknown"]
     ref: IssueRef | None = None
     error: str | None = None  # set when the text names something invalid
 
@@ -98,12 +101,11 @@ def parse(
     if kind in ("link", "unlink", "help"):
         return Command(kind)
     card = _card_ref(thread_item)
-    if kind == "accept":
-        return (
-            Command("accept", card)
-            if card
-            else Command("accept", error=ERR_ACCEPT_THREAD)
-        )
+    if kind in ("accept", "validate"):
+        if card:
+            return Command(kind, card)
+        error = ERR_ACCEPT_THREAD if kind == "accept" else ERR_VALIDATE_THREAD
+        return Command(kind, error=error)
     if in_thread or thread_item is not None:
         # A card's thread already says which issue; no other thread may ask.
         if card is None:
